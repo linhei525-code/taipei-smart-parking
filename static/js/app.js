@@ -1,0 +1,364 @@
+let allParkingLots = [];
+let userCoords = null;
+let districtInitialized = false;
+
+// 紀錄目前複選的篩選狀態
+const filterState = {
+    vehicleType: "ALL",
+    onlyAvailable: false,
+    onlyCharging: false,
+    gpsSorted: false
+};
+
+// 輔助函式：建立 Phosphor 粗線條向量圖示元素
+function createIcon(iconClass) {
+    const icon = document.createElement("i");
+    icon.className = iconClass;
+    icon.style.marginRight = "4px";
+    return icon;
+}
+
+async function loadParkingData() {
+    try {
+        const response = await fetch("/api/parking");
+        if (!response.ok) throw new Error("API 回應異常");
+        const data = await response.json();
+
+        allParkingLots = data.lots;
+        document.querySelector("#lastUpdated").textContent = `最後同步：${data.updated_at}`;
+
+        if (!districtInitialized) {
+            populateDistrictSelect(allParkingLots);
+            districtInitialized = true;
+        }
+
+        applyAllFilters();
+    } catch (error) {
+        console.error("載入資料失敗:", error);
+        document.querySelector("#summary").textContent = "無法連線至後端伺服器，請確認 Flask 已啟動。";
+    }
+}
+
+function populateDistrictSelect(lots) {
+    const select = document.querySelector("#districtSelect");
+    if (!select) return;
+
+    const districts = [...new Set(lots.map(lot => lot.district))].filter(d => d !== "").sort();
+
+    select.replaceChildren();
+    const defaultOpt = document.createElement("option");
+    defaultOpt.value = "ALL";
+    defaultOpt.textContent = `全台北市（共 ${lots.length} 處）`;
+    select.appendChild(defaultOpt);
+
+    for (const dist of districts) {
+        const opt = document.createElement("option");
+        opt.value = dist;
+        opt.textContent = dist;
+        select.appendChild(opt);
+    }
+}
+
+function calculateDistance(lat1, lon1, lat2, lon2) {
+    const R = 6371;
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+              Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+              Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return (R * c).toFixed(1);
+}
+
+function updateButtonStyles() {
+    const isAllDefault =
+        filterState.vehicleType === "ALL" &&
+        !filterState.onlyAvailable &&
+        !filterState.onlyCharging &&
+        !filterState.gpsSorted;
+
+    document.querySelector("#btnAll").classList.toggle("is-active", isAllDefault);
+    document.querySelector("#btnCar").classList.toggle("is-active", filterState.vehicleType === "汽車");
+    document.querySelector("#btnMotor").classList.toggle("is-active", filterState.vehicleType === "機車");
+    document.querySelector("#btnMixed").classList.toggle("is-active", filterState.vehicleType === "混合");
+    document.querySelector("#btnAvailable").classList.toggle("is-active", filterState.onlyAvailable);
+    document.querySelector("#btnCharging").classList.toggle("is-active", filterState.onlyCharging);
+    document.querySelector("#btnGpsSort").classList.toggle("is-active", filterState.gpsSorted);
+}
+
+function applyAllFilters() {
+    updateButtonStyles();
+
+    const selectedDistrict = document.querySelector("#districtSelect").value;
+    const keyword = document.querySelector("#keywordInput").value.trim();
+    const maxRateText = document.querySelector("#maxRateInput").value.trim();
+
+    let filtered = [...allParkingLots];
+
+    if (filterState.vehicleType !== "ALL") {
+        filtered = filtered.filter(lot => lot.vehicleType === filterState.vehicleType);
+    }
+
+    if (filterState.onlyAvailable) {
+        filtered = filtered.filter(lot => {
+            if (filterState.vehicleType === "汽車") return lot.availCar > 0;
+            if (filterState.vehicleType === "機車") return lot.availMotor > 0;
+            return lot.available > 0;
+        });
+    }
+
+    if (filterState.onlyCharging) {
+        filtered = filtered.filter(lot => lot.hasCharging === true);
+    }
+
+    if (selectedDistrict !== "ALL") {
+        filtered = filtered.filter(lot => lot.district === selectedDistrict);
+    }
+
+    if (keyword !== "") {
+        filtered = filtered.filter(lot =>
+            lot.name.includes(keyword) || (lot.address && lot.address.includes(keyword))
+        );
+    }
+
+    if (maxRateText !== "") {
+        const maxRate = Number(maxRateText);
+        if (Number.isFinite(maxRate) && maxRate > 0) {
+            filtered = filtered.filter(lot => lot.rate <= maxRate);
+        }
+    }
+
+    if (filterState.gpsSorted && userCoords !== null) {
+        for (const lot of filtered) {
+            lot.distance = Number(calculateDistance(userCoords.latitude, userCoords.longitude, lot.lat, lot.lng));
+        }
+        filtered.sort((a, b) => a.distance - b.distance);
+    } else {
+        for (const lot of filtered) {
+            delete lot.distance;
+        }
+    }
+
+    renderParking(filtered);
+}
+
+function renderParking(items) {
+    const listContainer = document.querySelector("#parkingList");
+    const summaryText = document.querySelector("#summary");
+    if (!listContainer || !summaryText) return;
+
+    listContainer.replaceChildren();
+
+    const activeTags = [];
+    if (filterState.vehicleType !== "ALL") activeTags.push(`車種：${filterState.vehicleType}`);
+    if (filterState.onlyAvailable) activeTags.push("僅看有空位");
+    if (filterState.onlyCharging) activeTags.push("附設充電樁");
+    if (filterState.gpsSorted) activeTags.push("依距離排序");
+    const tagHint = activeTags.length > 0 ? `（已套用複選：${activeTags.join(" ＋ ")}）` : "";
+
+    if (items.length === 0) {
+        summaryText.textContent = `找不到同時符合條件的停車場${tagHint}，請取消部分選項再試。`;
+        return;
+    }
+
+    summaryText.textContent = `目前共顯示 ${items.length} 處台北市公有停車場${tagHint}：`;
+
+    for (const lot of items) {
+        const card = document.createElement("article");
+        card.className = "parking-card";
+
+        let statusLabel = "車位充裕";
+        if (lot.available === 0) {
+            card.classList.add("status-full");
+            statusLabel = "目前已滿位";
+        } else if (lot.available <= 5) {
+            card.classList.add("status-warn");
+            statusLabel = "即將滿位";
+        }
+
+        // 1. 狀態徽章（搭配粗線條圖示）
+        const badge = document.createElement("span");
+        badge.className = "card-badge";
+        if (lot.vehicleType === "機車") {
+            badge.appendChild(createIcon("ph-bold ph-moped"));
+            badge.append(`機車專用 ｜ ${lot.district} ｜ ${statusLabel}`);
+        } else if (lot.vehicleType === "混合") {
+            badge.appendChild(createIcon("ph-bold ph-intersect"));
+            badge.append(`汽機車混合 ｜ ${lot.district} ｜ ${statusLabel}`);
+        } else {
+            badge.appendChild(createIcon("ph-bold ph-car"));
+            badge.append(`汽車專用 ｜ ${lot.district} ｜ ${statusLabel}`);
+        }
+
+        // 2. 場站名稱
+        const title = document.createElement("h3");
+        title.className = "card-title";
+        title.textContent = lot.name;
+
+        // 3. 剩餘空位統計
+        const spots = document.createElement("p");
+        spots.className = "spots-count";
+        if (lot.vehicleType === "混合") {
+            spots.textContent = `汽車：${lot.availCar}/${lot.totalCar} 格 ｜ 機車：${lot.availMotor}/${lot.totalMotor} 格`;
+        } else if (lot.vehicleType === "機車") {
+            spots.textContent = `機車剩餘：${lot.availMotor} / ${lot.totalMotor} 格`;
+        } else {
+            spots.textContent = `汽車剩餘：${lot.availCar} / ${lot.totalCar} 格`;
+        }
+
+        // 4. 費率與充電資訊
+        const info = document.createElement("p");
+        info.className = "card-info";
+        if (lot.hasCharging) {
+            info.appendChild(createIcon("ph-bold ph-charging-station"));
+            info.append(`預估費率 ${lot.rate} 元 ｜ 附設充電樁`);
+        } else {
+            info.appendChild(createIcon("ph-bold ph-currency-circle-dollar"));
+            info.append(`預估費率 ${lot.rate} 元 ｜ 一般車位`);
+        }
+
+        // 5. 地址
+        const addr = document.createElement("p");
+        addr.className = "card-info";
+        addr.appendChild(createIcon("ph-bold ph-map-pin"));
+        addr.append(`地址：${lot.address || "台北市" + lot.district}`);
+
+        card.appendChild(badge);
+        card.appendChild(title);
+        card.appendChild(spots);
+        card.appendChild(info);
+        card.appendChild(addr);
+
+        // 6. 距離標籤（開啟 GPS 排序後顯示）
+        if (lot.distance !== undefined) {
+            const distTag = document.createElement("p");
+            distTag.className = "distance-tag";
+            distTag.appendChild(createIcon("ph-bold ph-crosshair"));
+            distTag.append(`距離基準位置約 ${lot.distance} 公里`);
+            card.appendChild(distTag);
+        }
+
+        // 7. Google 地圖導航按鈕
+        const navLink = document.createElement("a");
+        navLink.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent("台北市" + lot.district + lot.name)}`;
+        navLink.target = "_blank";
+        navLink.className = "btn btn-primary";
+        navLink.style.marginTop = "12px";
+        navLink.style.textAlign = "center";
+        navLink.style.textDecoration = "none";
+        navLink.appendChild(createIcon("ph-bold ph-navigation-arrow"));
+        navLink.append("開啟 Google 地圖導航");
+
+        card.appendChild(navLink);
+        listContainer.appendChild(card);
+    }
+}
+
+function toggleVehicleType(type) {
+    filterState.vehicleType = (filterState.vehicleType === type) ? "ALL" : type;
+    applyAllFilters();
+}
+
+document.querySelector("#btnAll").addEventListener("click", () => {
+    filterState.vehicleType = "ALL";
+    filterState.onlyAvailable = false;
+    filterState.onlyCharging = false;
+    filterState.gpsSorted = false;
+    document.querySelector("#districtSelect").value = "ALL";
+    document.querySelector("#keywordInput").value = "";
+    document.querySelector("#maxRateInput").value = "";
+    applyAllFilters();
+});
+
+document.querySelector("#btnCar").addEventListener("click", () => toggleVehicleType("汽車"));
+document.querySelector("#btnMotor").addEventListener("click", () => toggleVehicleType("機車"));
+document.querySelector("#btnMixed").addEventListener("click", () => toggleVehicleType("混合"));
+
+document.querySelector("#btnAvailable").addEventListener("click", () => {
+    filterState.onlyAvailable = !filterState.onlyAvailable;
+    applyAllFilters();
+});
+
+document.querySelector("#btnCharging").addEventListener("click", () => {
+    filterState.onlyCharging = !filterState.onlyCharging;
+    applyAllFilters();
+});
+
+document.querySelector("#btnGpsSort").addEventListener("click", function () {
+    if (filterState.gpsSorted) {
+        filterState.gpsSorted = false;
+        applyAllFilters();
+        return;
+    }
+
+    const summaryText = document.querySelector("#summary");
+    const applyFallbackLocation = () => {
+        userCoords = { latitude: 25.0330, longitude: 121.5654 };
+        filterState.gpsSorted = true;
+        applyAllFilters();
+    };
+
+    if (!navigator.geolocation) {
+        applyFallbackLocation();
+        return;
+    }
+
+    summaryText.textContent = "正在取得您的 GPS 位置（最多等待 5 秒）...";
+
+    navigator.geolocation.getCurrentPosition(
+        (position) => {
+            userCoords = position.coords;
+            filterState.gpsSorted = true;
+            applyAllFilters();
+        },
+        () => {
+            applyFallbackLocation();
+        },
+        {
+            enableHighAccuracy: false,
+            timeout: 5000,
+            maximumAge: 60000
+        }
+    );
+});
+
+document.querySelector("#btnSearch").addEventListener("click", applyAllFilters);
+document.querySelector("#districtSelect").addEventListener("change", applyAllFilters);
+
+// 停車費率試算器（使用 jQuery 4.1.0 語法實作，呼應第 11 週課程重點）
+$(function () {
+    $("#btnCalc").on("click", function () {
+        const rate = Number($("#calcRate").val());
+        const hours = Number($("#calcHours").val());
+        const $resultOutput = $("#calcResult");
+
+        if (!Number.isFinite(rate) || rate < 0 || !Number.isInteger(hours) || hours < 1) {
+            $resultOutput.text("請輸入正確的費率與正整數停放時數！");
+            return;
+        }
+        $resultOutput.text(`預估停車總費用為：NT$ ${rate * hours} 元（停放 ${hours} 小時）`);
+    });
+});
+
+// 異常通報表單
+document.querySelector("#reportForm").addEventListener("submit", async function (event) {
+    event.preventDefault();
+    const formData = new FormData(this);
+    const feedback = document.querySelector("#reportFeedback");
+    feedback.textContent = "資料與照片上傳中...";
+
+    try {
+        const response = await fetch("/api/report", {
+            method: "POST",
+            body: formData
+        });
+        const result = await response.json();
+        feedback.textContent = `✔ ${result.message}` + (result.photo_saved ? `（照片已存檔：${result.photo_saved}）` : "");
+        this.reset();
+    } catch (error) {
+        feedback.textContent = "✖ 上傳失敗，請檢查 Flask 伺服器連線。";
+    }
+});
+
+loadParkingData();
+setInterval(loadParkingData, 30000);

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>停車規範與進場指引 | Smart Parking TW</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <header class="site-header">
+        <div class="header-inner">
+            <h1>🅿️ 停車規範與進場指引</h1>
+            <nav>
+                <ul>
+                    <li><a href="{{ url_for('index') }}">返回即時看板</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container">
+        <article class="panel">
+            <h2>智慧車牌辨識進場須知</h2>
+            <ol style="margin-left: 20px; margin-bottom: 20px;">
+                <li>車輛接近柵欄感應區時，請減速至時速 15 公里以下。</li>
+                <li>確認上方 LED 看板顯示正確車牌號碼後，柵欄將自動開啟。</li>
+                <li>室內立體與地下停車場限高 <strong>2.1 公尺</strong>，車頂架設行李箱請改停戶外平面區。</li>
+                <li>電動車充電專用格僅供充電車輛停放，充滿後請於 30 分鐘內駛離。</li>
+            </ol>
+            <a href="{{ url_for('index') }}" class="btn btn-primary" style="text-decoration: none;">← 回到首頁查詢空車位</a>
+        </article>
+    </main>
+
+    <footer class="site-footer">
+        <p>&copy; 2026 全台智慧即時空車位快搜平台</p>
+    </footer>
+</body>
+</html>

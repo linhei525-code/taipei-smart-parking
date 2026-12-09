@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="台北市汽車、機車與混合停車場即時空車位快搜平台，串接台北市停管處 Open Data API，支援車種分類篩選與 GPS 距離排序。">
+    <title>Taipei Smart Parking | 台北市汽機車即時空車位快搜</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <!-- 引入 Phosphor Icons 粗線條復古幾何圖示庫 -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <!-- 引入 jQuery 4.1.0（對應第 11 週課程實作） -->
+    <script src="https://code.jquery.com/jquery-4.1.0.min.js" defer></script>
+    <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+</head>
+<body>
+    <header class="site-header">
+        <div class="header-inner">
+            <h1><i class="ph-fill ph-letter-circle-p" style="vertical-align: -2px;"></i> 台北市即時空車位快搜（汽車 × 機車 × 混合）</h1>
+            <nav>
+                <ul>
+                    <li><a href="#status-board"><i class="ph-bold ph-squares-four"></i> 即時車位</a></li>
+                    <li><a href="#fee-table"><i class="ph-bold ph-currency-circle-dollar"></i> 費率對照</a></li>
+                    <li><a href="#report-section"><i class="ph-bold ph-warning-circle"></i> 車位通報</a></li>
+                    <li><a href="{{ url_for('guide') }}"><i class="ph-bold ph-book-open-text"></i> 進場規範</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container">
+        <!-- 1. 智慧篩選與 GPS 定位區 -->
+        <section id="filter-section" class="panel">
+            <div class="panel-header">
+                <h2>全台北市即時空位快搜（停管處 Open Data 完整串接）</h2>
+                <span id="lastUpdated" class="update-badge">同步中...</span>
+            </div>
+
+            <div class="filter-controls">
+                <div class="btn-group">
+                    <button id="btnAll" type="button" class="btn"><i class="ph-bold ph-funnel-x"></i> 全部車種</button>
+                    <button id="btnCar" type="button" class="btn"><i class="ph-bold ph-car"></i> 僅限汽車</button>
+                    <button id="btnMotor" type="button" class="btn"><i class="ph-bold ph-moped"></i> 僅限機車</button>
+                    <button id="btnMixed" type="button" class="btn"><i class="ph-bold ph-intersect"></i> 汽機車混合</button>
+                    <button id="btnAvailable" type="button" class="btn"><i class="ph-bold ph-check-circle"></i> 僅看有空位</button>
+                    <button id="btnCharging" type="button" class="btn"><i class="ph-bold ph-charging-station"></i> 附設充電樁</button>
+                    <button id="btnGpsSort" type="button" class="btn btn-gps"><i class="ph-bold ph-crosshair"></i> 依 GPS 距離排序</button>
+                </div>
+
+                <div class="search-group">
+                    <label for="districtSelect"><i class="ph-bold ph-map-pin"></i> 行政區：</label>
+                    <select id="districtSelect">
+                        <option value="ALL">全台北市（載入中）</option>
+                    </select>
+
+                    <label for="keywordInput"><i class="ph-bold ph-magnifying-glass"></i> 關鍵字：</label>
+                    <input type="text" id="keywordInput" placeholder="場站名稱或路名">
+
+                    <label for="maxRateInput"><i class="ph-bold ph-coins"></i> 時薪上限：</label>
+                    <input type="number" id="maxRateInput" min="10" max="200" step="10" placeholder="如：30">
+
+                    <button id="btnSearch" type="button" class="btn btn-primary"><i class="ph-bold ph-sliders-horizontal"></i> 搜尋過濾</button>
+                </div>
+            </div>
+            <p id="summary" class="status-text">正在連線至台北市停車管理工程處開放平台...</p>
+        </section>
+
+        <!-- 2. 動態渲染車位看板 -->
+        <section id="status-board">
+            <h2>即時車位狀態看板（每 30 秒自動同步）</h2>
+            <div id="parkingList" class="card-grid"></div>
+        </section>
+
+        <!-- 3. 停車費率試算器（jQuery 4.1.0 實作） -->
+        <section id="calculator" class="panel">
+            <h2>停車費率試算器</h2>
+            <div class="calc-controls">
+                <label for="calcRate">每小時費率（元）：</label>
+                <input type="number" id="calcRate" value="30" min="0" step="10">
+
+                <label for="calcHours">預計停放時數：</label>
+                <input type="number" id="calcHours" value="2" min="1" max="24">
+
+                <button id="btnCalc" type="button" class="btn btn-primary"><i class="ph-bold ph-calculator"></i> 計算費用</button>
+            </div>
+            <p id="calcResult" class="calc-output">輸入時數後點擊計算預估金額</p>
+        </section>
+
+        <!-- 4. 結構化累進費率表 -->
+        <section id="fee-table" class="panel">
+            <h2>台北市公有停車場收費基準對照表（汽車／機車）</h2>
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>車種與代表場站</th>
+                            <th>時段分類</th>
+                            <th>計費標準（每小時）</th>
+                            <th>當日最高上限</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td rowspan="2">【混合】府前廣場地下停車場（信義區）</td>
+                            <td>汽車日間時段（08:00–22:00）</td>
+                            <td>NT$ 30（前 30 分鐘免費）</td>
+                            <td>無上限</td>
+                        </tr>
+                        <tr>
+                            <td>汽車夜間優惠 ／ 機車計次</td>
+                            <td>汽車 NT$ 10 ／ 機車單次 NT$ 20</td>
+                            <td>機車單日 NT$ 20</td>
+                        </tr>
+                        <tr>
+                            <td>【汽車】大安森林公園地下停車場（大安區）</td>
+                            <td>全日統一費率</td>
+                            <td>NT$ 30（以半小時計費）</td>
+                            <td>NT$ 150</td>
+                        </tr>
+                        <tr>
+                            <td>【機車】台北車站周邊公有機車停車場</td>
+                            <td>全日計次費率</td>
+                            <td>每次 NT$ 20（隔日另計）</td>
+                            <td>NT$ 20</td>
+                        </tr>
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <td colspan="4">* 資料來源：台北市停車管理工程處即時開放資料，實際費率以現場入口告示為準。</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </section>
+
+        <!-- 5. 車主現場異常通報表單 -->
+        <section id="report-section" class="panel">
+            <h2>車位滿位／設備異常即時通報</h2>
+            <form id="reportForm" enctype="multipart/form-data">
+                <fieldset>
+                    <legend><i class="ph-bold ph-identification-card"></i> 通報人與車輛驗證資訊</legend>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="plateInput">車牌號碼（必填）：</label>
+                            <input type="text" id="plateInput" name="plate" 
+                                   pattern="([A-Z]{2,3}-\d{3,4}|\d{4}-[A-Z]{2})" 
+                                   placeholder="例如：ABC-1234" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="phoneInput">聯絡手機（必填）：</label>
+                            <input type="tel" id="phoneInput" name="phone" 
+                                   pattern="^09\d{8}$" 
+                                   placeholder="0912345678" required>
+                        </div>
+                    </div>
+                </fieldset>
+
+                <fieldset>
+                    <legend><i class="ph-bold ph-camera"></i> 現場狀況回報</legend>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="lotInput">停車場名稱：</label>
+                            <input type="text" id="lotInput" name="lot_name" placeholder="請輸入通報的停車場名稱" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="issueSelect">異常類型：</label>
+                            <select id="issueSelect" name="issue" required>
+                                <option value="顯示有位但現場已滿">顯示有位但現場已滿</option>
+                                <option value="車牌辨識柵欄異常">車牌辨識柵欄異常</option>
+                                <option value="充電樁故障或遭佔用">充電樁故障或遭佔用</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="photoInput">上傳現場照片（選填，將真實存檔至後端）：</label>
+                        <input type="file" id="photoInput" name="photo" accept="image/*">
+                    </div>
+                </fieldset>
+
+                <button type="submit" class="btn btn-primary"><i class="ph-bold ph-paper-plane-tilt"></i> 送出異常通報</button>
+            </form>
+            <p id="reportFeedback" class="calc-output"></p>
+        </section>
+
+        <!-- 6. 台北市中心地圖預覽 -->
+        <section id="map-guide" class="panel">
+            <h2>台北市核心停車場分布導覽</h2>
+            <div class="map-container">
+                <iframe 
+                    src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d57834.6295210345!2d121.528212!3d25.032969!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3442a9727e339109%3A0xc34a31ce3a4abecb!2z6Ie65YyX6LuK56uZ!5e0!3m2!1szh-TW!2stw!4v1700000000000!5m2!1szh-TW!2stw" 
+                    width="100%" height="380" style="border:0;" allowfullscreen="" loading="lazy">
+                </iframe>
+            </div>
+        </section>
+    </main>
+
+    <a href="#filter-section" class="fixed-top-btn" title="回到頂部搜尋"><i class="ph-bold ph-arrow-up"></i> 搜車位</a>
+
+    <footer class="site-footer">
+        <p>&copy; 2026 台北市智慧即時空車位快搜平台 | 串接台北市停車管理工程處 Open Data</p>
+    </footer>
+</body>
+</html>
