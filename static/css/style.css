@@ -1,16 +1,16 @@
 /* =========================================================
-   美式復古燕麥米黃 × 皇家深藍 (Canva 簡報同款視覺風格)
+   米黃 × 深藍 
    ========================================================= */
 :root {
-    --bg-oatmeal: #eae3d2;       /* 簡報同款主底色：溫潤燕麥米黃 */
-    --bg-oatmeal-deep: #dfd6c1;  /* 內嵌區塊底色：濃郁復古米黃 */
-    --card-ivory: #f8f4ea;       /* 卡片底色：象牙暖米白 */
-    --royal-navy: #17317a;       /* 簡報大標題同款：美式皇家深藍 */
+    --bg-oatmeal: #eae3d2;       /* 米黃 */
+    --bg-oatmeal-deep: #dfd6c1;  /* 深米黃 */
+    --card-ivory: #f8f4ea;       /* 米白 */
+    --royal-navy: #17317a;       /* 深藍 */
     --royal-navy-dark: #0f2156;  /* 深午夜藍 */
-    --olive-accent: #5b754b;     /* 簡報右上角同款：復古橄欖綠 */
-    --butter-gold: #e6c675;      /* 復古暖芥末米黃高亮 */
+    --olive-accent: #5b754b;     /* 橄欖綠 */
+    --butter-gold: #e6c675;      /* 芥末米黃 */
     --ink-navy: #14224a;         /* 深藍墨線邊框與主文字 */
-    --danger-red: #c83232;       /* 復古紅牌警示色 */
+    --danger-red: #c83232;       /* 紅 */
     --border-thick: 2.5px solid #14224a;
     --shadow-hard: 4px 4px 0px #17317a;
 }
@@ -34,7 +34,7 @@ body {
     line-height: 1.6;
 }
 
-/* 1. 頁首：皇家深藍橫幅 */
+/* 1. 頁首：深藍橫幅 */
 .site-header {
     background-color: var(--royal-navy);
     color: var(--card-ivory);
@@ -282,14 +282,14 @@ input:required:valid {
     box-shadow: 6px 6px 0px var(--royal-navy);
 }
 
-/* 即將滿位：復古暖芥末米黃警示 */
+/* 即將滿位：芥末米黃警示 */
 .parking-card.status-warn {
     border-top-color: #c88a1e;
     background-color: #f6eed9;
     box-shadow: 4px 4px 0px #9a6712;
 }
 
-/* 已滿位：復古紅牌警示 */
+/* 已滿位：紅警示 */
 .parking-card.status-full {
     border-top-color: var(--danger-red);
     background-color: #f7e6e4;
