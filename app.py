@@ -100,5 +100,21 @@ def submit_report():
         "photo_saved": photo_filename
     }), 201
 
+# RESTful API 4：取得所有異常通報清單 (200 OK)
+@app.get("/api/reports")
+def get_all_reports():
+    reports = []
+    if REPORTS_FILE.exists():
+        with REPORTS_FILE.open("r", encoding="utf-8") as f:
+            try:
+                reports = json.load(f)
+            except json.JSONDecodeError:
+                reports = []
+    return jsonify({
+        "count": len(reports),
+        "reports": reports
+    }), 200
+
+
 if __name__ == "__main__":
     app.run(debug=True)
