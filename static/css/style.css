@@ -478,3 +478,27 @@ legend {
     font-weight: 700;
     border-top: 4px solid var(--ink-navy);
 }
+
+/* ===== 手機版 RWD 錯版修正 ===== */
+@media (max-width: 768px) {
+  html, body {
+    overflow-x: hidden;
+    max-width: 100%;
+  }
+
+  /* 確保所有容器、卡片、表單框都不會超出螢幕寬度 */
+  main, section, .container, .card, form, fieldset {
+    max-width: 100% !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+  }
+
+  /* 修正內部輸入框、下拉選單與檔案上傳欄撑爆外框的問題 */
+  input, select, textarea {
+    max-width: 100% !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+}
