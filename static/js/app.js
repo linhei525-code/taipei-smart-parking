@@ -362,3 +362,61 @@ document.querySelector("#reportForm").addEventListener("submit", async function 
 
 loadParkingData();
 setInterval(loadParkingData, 30000);
+// ===== 新增功能：即時顯示最新車友現場回報動態牆 =====
+async function loadRecentReports() {
+    const container = document.getElementById("recentReportsList");
+    if (!container) return;
+
+    try {
+        const res = await fetch("/api/reports");
+        const data = await res.json();
+        const reports = data.reports || [];
+
+        if (reports.length === 0) {
+            container.innerHTML = `<p class="status-text">目前尚無異常回報紀錄，歡迎成為第一位回報車友！</p>`;
+            return;
+        }
+
+        // 反轉陣列讓最新一筆排在最前面，最多顯示最新 6 筆
+        const latestReports = [...reports].reverse().slice(0, 6);
+
+        container.innerHTML = latestReports.map(item => {
+            // 隱私保護：將車牌中間遮罩（例如 ABC-1234 -> ABC-****）
+            const maskedPlate = item.plate ? item.plate.replace(/-.+$/, "-****") : "匿名車友";
+            const timeText = item.timestamp || item.time || "剛剛";
+            const photoHtml = item.photo
+                ? `<div style="margin-top: 10px;">
+                     <img src="/static/uploads/${item.photo}" alt="現場通報照片" 
+                          style="width: 100%; max-height: 160px; object-fit: cover; border-radius: 6px; border: 1.5px solid #17317A;">
+                   </div>`
+                : "";
+
+            return `
+                <article class="parking-card" style="border-top: 5px solid #D97706;">
+                    <div class="card-tags">
+                        <span class="tag" style="background:#FEF3C7; color:#92400E; border-color:#D97706;">
+                            <i class="ph-bold ph-warning"></i> ${item.issue || "現場異常"}
+                        </span>
+                        <span class="tag">${timeText}</span>
+                    </div>
+                    <h3 style="margin: 8px 0 4px;">${item.lot_name || "未指定停車場"}</h3>
+                    <p style="font-size: 0.9rem; color: #4B5563;">
+                        <i class="ph-bold ph-car"></i> 回報車主：<strong>${maskedPlate}</strong>
+                    </p>
+                    ${photoHtml}
+                </article>
+            `;
+        }).join("");
+    } catch (err) {
+        container.innerHTML = `<p class="status-text">暫時無法載入回報動態。</p>`;
+    }
+}
+
+document.addEventListener("DOMContentLoaded", loadRecentReports);
+
+const reportFormEl = document.getElementById("reportForm");
+if (reportFormEl) {
+    reportFormEl.addEventListener("submit", () => {
+        setTimeout(loadRecentReports, 800);
+    });
+}
