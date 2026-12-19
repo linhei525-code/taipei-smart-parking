@@ -432,16 +432,24 @@ if (reportFormEl) {
 
     // 語音播報函式
     // 語音播報函式（優化台灣中文語音與自然度）
+    // 語音播報函式（慢速清楚、加強斷句版）
     function speakText(text) {
         if (!("speechSynthesis" in window) || !text) return;
         window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance(text);
+
+        // 把頓號、逗號換成句號，強制瀏覽器念完一句停頓一下
+        const clearText = text
+            .replace(/、/g, "， ")
+            .replace(/（.*?）/g, "") // 濾掉括號內的文字（例如：約 30 元/時），避免念太雜
+            .replace(/！|!/g, "。 ")
+            .replace(/，/g, "。 ");
+
+        const utterance = new SpeechSynthesisUtterance(clearText);
         utterance.lang = "zh-TW";
-        utterance.rate = 0.95;  // 稍微放慢，聽起來更清楚自然
+        utterance.rate = 0.85;  // 放慢到 0.85，咬字會清楚很多
         utterance.pitch = 1.0;
 
         const voices = window.speechSynthesis.getVoices();
-        // 優先找台灣中文語音（Chrome 的 Google 國語，或 Mac 的美佳 Mei-Jia）
         const preferredVoice =
             voices.find(v => v.name.includes("Google 國語")) ||
             voices.find(v => v.name.includes("Mei-Jia") || v.name.includes("Meijia") || v.name.includes("美佳")) ||
@@ -452,6 +460,7 @@ if (reportFormEl) {
         }
         window.speechSynthesis.speak(utterance);
     }
+
 
 
     // 執行推薦請求
