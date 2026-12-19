@@ -1,121 +1,141 @@
-import json
-from groq import Groq 
 import os
+import json
 from datetime import datetime
-from pathlib import Path
 from flask import Flask, render_template, jsonify, request
 from werkzeug.utils import secure_filename
-from crawler import fetch_and_save_parking_data
+from groq import Groq
 
 app = Flask(__name__)
 
-BASE_DIR = Path(__file__).resolve().parent
-DATA_DIR = BASE_DIR / "data"
-UPLOAD_DIR = BASE_DIR / "static" / "uploads"
-REPORTS_FILE = DATA_DIR / "reports.json"
-UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+# 資料與上傳資料夾路徑設定
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = os.path.join(BASE_DIR, "data")
+UPLOAD_DIR = os.path.join(BASE_DIR, "static", "uploads")
+PARKING_FILE = os.path.join(DATA_DIR, "parking.json")
+REPORTS_FILE = os.path.join(DATA_DIR, "reports.json")
 
-# 啟動時初始化一次最新雙格式資料 (JSON & XML)
-fetch_and_save_parking_data()
+os.makedirs(DATA_DIR, exist_ok=True)
+os.makedirs(UPLOAD_DIR, exist_ok=True)
 
-@app.get("/")
+
+def load_parking_data():
+    """讀取 parking.json，自動相容 list 與 dict 結構"""
+    try:
+        with open(PARKING_FILE, "r", encoding="utf-8") as f:
+            raw = json.load(f)
+            if isinstance(raw, list):
+                return raw
+            if isinstance(raw, dict):
+                return next((v for v in raw.values() if isinstance(v, list)), [])
+    except Exception as e:
+        print("讀取 parking.json 失敗:", e)
+    return []
+
+
+def load_reports():
+    """讀取 reports.json"""
+    try:
+        if not os.path.exists(REPORTS_FILE):
+            return []
+        with open(REPORTS_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, list) else []
+    except Exception as e:
+        print("讀取 reports.json 失敗:", e)
+        return []
+
+
+def save_reports(reports):
+    """寫入 reports.json"""
+    with open(REPORTS_FILE, "w", encoding="utf-8") as f:
+        json.dump(reports, f, ensure_ascii=False, indent=2)
+
+
+# ===== 頁面路由 =====
+@app.route("/")
 def index():
     return render_template("index.html")
 
-@app.get("/guide")
+
+@app.route("/guide")
 def guide():
     return render_template("guide.html")
 
-# RESTful API 1：取得全部停車場清單 (200 OK)
+
+# ===== 停車場 API =====
 @app.get("/api/parking")
 def get_all_parking():
-    payload = fetch_and_save_parking_data()
+    lots = load_parking_data()
     return jsonify({
-        "count": len(payload["lots"]),
-        "updated_at": payload["updated_at"],
-        "source": payload["source"],
-        "lots": payload["lots"]
+        "count": len(lots),
+        "data": lots
     }), 200
 
-# RESTful API 2：依場站 ID 查詢單筆停車場（找不到回傳 404 Not Found）
+
 @app.get("/api/parking/<lot_id>")
 def get_single_parking(lot_id):
-    json_path = DATA_DIR / "parking.json"
-    if not json_path.exists():
-        fetch_and_save_parking_data()
-
-    with json_path.open("r", encoding="utf-8") as f:
-        data = json.load(f)
-
-    for lot in data.get("lots", []):
-        if lot["id"] == lot_id:
+    lots = load_parking_data()
+    for lot in lots:
+        if str(lot.get("id")) == str(lot_id):
             return jsonify(lot), 200
+    return jsonify({"error": "找不到指定的停車場"}), 404
 
-    return jsonify({"error": f"找不到編號為 {lot_id} 的停車場"}), 404
 
-# RESTful API 3：接收異常通報與照片上傳（成功新增回傳 201 Created）
-@app.post("/api/report")
-def submit_report():
-    plate = request.form.get("plate", "").strip()
-    phone = request.form.get("phone", "").strip()
-    lot_name = request.form.get("lot_name", "").strip()
-    issue = request.form.get("issue", "").strip()
-
-    if not plate or not phone or not lot_name:
-        return jsonify({"error": "車牌、手機與停車場名稱皆為必填欄位"}), 400
-
-    photo_filename = ""
-    if "photo" in request.files:
-        photo = request.files["photo"]
-        if photo and photo.filename:
-            safe_name = secure_filename(photo.filename)
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            photo_filename = f"{timestamp}_{safe_name}"
-            photo.save(UPLOAD_DIR / photo_filename)
-
-    reports = []
-    if REPORTS_FILE.exists():
-        with REPORTS_FILE.open("r", encoding="utf-8") as f:
-            try:
-                reports = json.load(f)
-            except json.JSONDecodeError:
-                reports = []
-
-    new_id = len(reports) + 1
-    new_record = {
-        "id": new_id,
-        "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        "plate": plate,
-        "phone": phone,
-        "lot_name": lot_name,
-        "issue": issue,
-        "photo": photo_filename
-    }
-    reports.append(new_record)
-
-    with REPORTS_FILE.open("w", encoding="utf-8") as f:
-        json.dump(reports, f, ensure_ascii=False, indent=4)
-
-    return jsonify({
-        "message": "感謝通報！管理中心已收到您的現場回報。",
-        "report_id": new_id,
-        "photo_saved": photo_filename
-    }), 201
-
-# RESTful API 4：取得所有異常通報清單 (200 OK)
+# ===== 異常通報 API =====
 @app.get("/api/reports")
 def get_all_reports():
-    reports = []
-    if REPORTS_FILE.exists():
-        with REPORTS_FILE.open("r", encoding="utf-8") as f:
-            try:
-                reports = json.load(f)
-            except json.JSONDecodeError:
-                reports = []
+    reports = load_reports()
     return jsonify({
         "count": len(reports),
         "reports": reports
     }), 200
+
+
+@app.post("/api/report")
+def create_report():
+    try:
+        # 支援 FormData（含照片上傳）或 JSON
+        plate = (request.form.get("plate") or "").strip()
+        phone = (request.form.get("phone") or "").strip()
+        lot_name = (request.form.get("lotName") or request.form.get("parkingName") or "").strip()
+        issue_type = (request.form.get("issueType") or request.form.get("issue") or "其他異常").strip()
+        description = (request.form.get("description") or "").strip()
+
+        photo_url = None
+        if "photo" in request.files:
+            file = request.files["photo"]
+            if file and file.filename:
+                timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+                safe_name = secure_filename(file.filename)
+                filename = f"{timestamp}_{safe_name}"
+                file.save(os.path.join(UPLOAD_DIR, filename))
+                photo_url = f"/static/uploads/{filename}"
+
+        new_report = {
+            "id": int(datetime.now().timestamp() * 1000),
+            "plate": plate,
+            "phone": phone,
+            "lotName": lot_name,
+            "issueType": issue_type,
+            "description": description,
+            "photoUrl": photo_url,
+            "createdAt": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        }
+
+        reports = load_reports()
+        reports.insert(0, new_report)
+        save_reports(reports)
+
+        return jsonify({
+            "message": "異常通報已成功送出！",
+            "report": new_report
+        }), 201
+    except Exception as e:
+        print("通報寫入失敗:", e)
+        return jsonify({"error": "通報處理失敗，請稍後再試"}), 500
+
+
+# ===== 語音 AI 智慧推薦 API（Groq LLM 自動模型偵測 + 規則備援）=====
 @app.post("/api/ai-recommend")
 def ai_recommend():
     data = request.get_json(silent=True) or {}
@@ -123,19 +143,7 @@ def ai_recommend():
     if not query:
         return jsonify({"error": "請輸入或說出您的停車需求"}), 400
 
-    # 讀取 parking.json（自動相容 list 或 dict 格式）
-    parking_path = os.path.join("data", "parking.json")
-    try:
-        with open(parking_path, "r", encoding="utf-8") as f:
-            raw = json.load(f)
-            if isinstance(raw, list):
-                lots = raw
-            elif isinstance(raw, dict):
-                lots = next((v for v in raw.values() if isinstance(v, list)), [])
-            else:
-                lots = []
-    except Exception:
-        lots = []
+    lots = load_parking_data()
 
     # === 第一關：呼叫 Groq AI 模型解析語意條件 ===
     api_key = os.environ.get("GROQ_API_KEY")
@@ -149,6 +157,15 @@ def ai_recommend():
     if api_key:
         try:
             client = Groq(api_key=api_key)
+
+            # 自動取得這組 API Key 目前有權限使用的第一個對話模型
+            available_models = [
+                m.id for m in client.models.list().data
+                if "whisper" not in m.id.lower() and "guard" not in m.id.lower()
+            ]
+            selected_model = available_models[0] if available_models else "llama-3.3-70b-versatile"
+            print("目前使用的 Groq 模型:", selected_model)
+
             prompt = f"""你是台北市智慧停車助理。請從使用者的這句話中解析停車需求，並只回傳純 JSON（不要加 markdown 標記）：
 使用者需求：「{query}」
 
@@ -162,7 +179,7 @@ JSON 格式如下：
   "reply": "用一句親切自然的繁體中文回覆使用者，說明你會怎麼幫他找"
 }}"""
             chat = client.chat.completions.create(
-                model="llama-3.3-70b-versatile",
+                model=selected_model,
                 messages=[{"role": "user", "content": prompt}],
                 temperature=0.1,
                 response_format={"type": "json_object"}
@@ -179,7 +196,7 @@ JSON 格式如下：
         except Exception as e:
             print("Groq 呼叫失敗，自動切換規則備援:", e)
 
-    # === 備援：如果沒設 Key 或 Groq 失敗，自動用關鍵字解析 ===
+    # === 備援：如果沒設 Key 或 Groq 呼叫失敗，自動用關鍵字解析 ===
     if not ai_reply:
         districts = ["中正區", "大同區", "中山區", "松山區", "大安區", "萬華區", "信義區", "士林區", "北投區", "內湖區", "南港區", "文山區"]
         target_district = next((d for d in districts if d[:2] in query), None)
@@ -188,7 +205,7 @@ JSON 格式如下：
         want_charging = any(k in query for k in ["充電", "電動車", "特斯拉", "充電樁"])
         want_cheap = any(k in query for k in ["便宜", "省錢", "免費", "低價", "划算"])
 
-    # === 第二關：依條件從 1,749 筆真實資料中篩選計分 ===
+    # === 第二關：依條件從 parking.json 真實資料中篩選計分 ===
     scored = []
     for lot in lots:
         score = 0
@@ -262,4 +279,5 @@ JSON 格式如下：
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    port = int(os.environ.get("PORT", 5000))
+    app.run(host="0.0.0.0", port=port, debug=True)
