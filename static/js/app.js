@@ -474,7 +474,7 @@ if (reportFormEl) {
         // 關鍵修復：在點擊按鈕的「當下」先觸發一次空語音，幫 Safari / Chrome 解鎖語音權限
         if ("speechSynthesis" in window) {
             window.speechSynthesis.cancel();
-            const unlock = new SpeechSynthesisUtterance("正在分析");
+            const unlock = new SpeechSynthesisUtterance("");
             unlock.lang = "zh-TW";
             unlock.rate = 0;
             window.speechSynthesis.speak(unlock);
