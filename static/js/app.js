@@ -454,6 +454,19 @@ if (reportFormEl) {
             }
 
             summaryEl.textContent = data.summary;
+                        // 讓瀏覽器用語音念出 AI 回覆與第 1 名推薦
+            if ("speechSynthesis" in window) {
+                window.speechSynthesis.cancel();
+                const firstLot = data.recommendations?.[0];
+                const speakText = firstLot
+                    ? `${data.summary} 為您推薦第一名是${firstLot.name}，${firstLot.reason}`
+                    : data.summary;
+                const utterance = new SpeechSynthesisUtterance(speakText);
+                utterance.lang = "zh-TW";
+                utterance.rate = 1.05;
+                window.speechSynthesis.speak(utterance);
+            }
+
             if (!data.recommendations || data.recommendations.length === 0) {
                 resultList.innerHTML = `<p class="status-text">找不到完全符合條件的場站，試著放寬條件看看！</p>`;
                 return;
