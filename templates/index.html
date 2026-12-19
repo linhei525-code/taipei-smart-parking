@@ -1,6 +1,5 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
-<head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="台北市汽車、機車與混合停車場即時空車位快搜平台，串接台北市停管處 Open Data API，支援車種分類篩選與 GPS 距離排序。">
@@ -62,6 +61,21 @@
                 </div>
             </div>
             <p id="summary" class="status-text">正在連線至台北市停車管理工程處開放平台...</p>
+                        <!-- 新增：語音輸入 + AI 智慧推薦 -->
+            <div style="margin-top: 16px; padding: 14px; background: #F8F5EC; border: 2px solid #17317A; border-radius: 8px;">
+                <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+                    <button id="btnVoiceAi" type="button" class="btn btn-primary" style="background:#D97706; border-color:#D97706;">
+                        <i class="ph-bold ph-microphone"></i> 語音說需求
+                    </button>
+                    <input type="text" id="aiQueryInput" placeholder="例如：我要在信義區停汽車，要有充電樁跟空位" style="flex: 1; min-width: 220px; padding: 8px 12px; border: 1.5px solid #17317A; border-radius: 6px;">
+                    <button id="btnAiRecommend" type="button" class="btn btn-primary">
+                        <i class="ph-bold ph-sparkle"></i> AI 推薦
+                    </button>
+                </div>
+                <p id="aiSummary" class="status-text" style="margin-top: 8px; font-weight: bold; color: #17317A;"></p>
+                <div id="aiResultList" class="card-grid" style="margin-top: 10px;"></div>
+            </div>
+
         </section>
 
         <!-- 2. 動態渲染車位看板 -->

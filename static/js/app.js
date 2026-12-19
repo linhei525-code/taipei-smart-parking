@@ -325,7 +325,7 @@ document.querySelector("#btnGpsSort").addEventListener("click", function () {
 document.querySelector("#btnSearch").addEventListener("click", applyAllFilters);
 document.querySelector("#districtSelect").addEventListener("change", applyAllFilters);
 
-// 停車費率試算器（使用 jQuery 4.1.0 語法實作，呼應第 11 週課程重點）
+// 停車費率試算器（使用 jQuery 4.1.0 語法實作）
 $(function () {
     $("#btnCalc").on("click", function () {
         const rate = Number($("#calcRate").val());
@@ -420,3 +420,110 @@ if (reportFormEl) {
         setTimeout(loadRecentReports, 800);
     });
 }
+// ===== 新增功能：瀏覽器免費語音輸入 + AI 智慧推薦 =====
+(function initVoiceAiRecommend() {
+    const btnVoice = document.getElementById("btnVoiceAi");
+    const btnRecommend = document.getElementById("btnAiRecommend");
+    const input = document.getElementById("aiQueryInput");
+    const summaryEl = document.getElementById("aiSummary");
+    const resultList = document.getElementById("aiResultList");
+
+    if (!btnVoice || !btnRecommend || !input) return;
+
+    // 執行推薦請求
+    async function runAiRecommend() {
+        const query = input.value.trim();
+        if (!query) {
+            summaryEl.textContent = "請先點「語音說需求」或輸入您的停車條件！";
+            return;
+        }
+        summaryEl.textContent = "AI 正在為您分析全台北市停車場...";
+        resultList.innerHTML = "";
+
+        try {
+            const res = await fetch("/api/ai-recommend", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ query })
+            });
+            const data = await res.json();
+
+            if (!res.ok) {
+                summaryEl.textContent = data.error || "推薦失敗，請稍後再試。";
+                return;
+            }
+
+            summaryEl.textContent = data.summary;
+            if (!data.recommendations || data.recommendations.length === 0) {
+                resultList.innerHTML = `<p class="status-text">找不到完全符合條件的場站，試著放寬條件看看！</p>`;
+                return;
+            }
+
+            resultList.innerHTML = data.recommendations.map((lot, idx) => {
+                const mapUrl = `https://www.google.com/maps/search/?api=1&query=${lot.lat},${lot.lng}`;
+                return `
+                    <article class="parking-card" style="border-top: 5px solid #17317A;">
+                        <div class="card-tags">
+                            <span class="tag" style="background:#DBEAFE; color:#1E3A8A; border-color:#17317A;">
+                                <i class="ph-bold ph-sparkle"></i> 推薦第 ${idx + 1} 名
+                            </span>
+                            <span class="tag">${lot.district || ""}</span>
+                        </div>
+                        <h3 style="margin: 8px 0 4px;">${lot.name}</h3>
+                        <p style="font-size: 0.9rem; color: #059669; font-weight: bold;">
+                            <i class="ph-bold ph-check-circle"></i> 推薦理由：${lot.reason}
+                        </p>
+                        <p style="font-size: 0.85rem; color: #4B5563; margin-top: 4px;">
+                            <i class="ph-bold ph-map-pin"></i> ${lot.address || ""}
+                        </p>
+                        <a href="${mapUrl}" target="_blank" class="btn btn-primary" style="display:inline-block; margin-top:10px; text-decoration:none;">
+                            <i class="ph-bold ph-navigation-arrow"></i> 開啟 Google 地圖導航
+                        </a>
+                    </article>
+                `;
+            }).join("");
+        } catch (err) {
+            summaryEl.textContent = "連線後端失敗，請稍後再試。";
+        }
+    }
+
+    btnRecommend.addEventListener("click", runAiRecommend);
+    input.addEventListener("keypress", (e) => {
+        if (e.key === "Enter") runAiRecommend();
+    });
+
+    // 瀏覽器內建語音辨識（Web Speech API）
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+        btnVoice.addEventListener("click", () => {
+            summaryEl.textContent = "您的瀏覽器不支援語音輸入，請改用 Chrome / Edge 或直接打字！";
+        });
+        return;
+    }
+
+    const recognition = new SpeechRecognition();
+    recognition.lang = "zh-TW";
+    recognition.interimResults = false;
+
+    btnVoice.addEventListener("click", () => {
+        summaryEl.textContent = "正在聆聽中...請說出需求（例如：我要在信義區停汽車要有充電樁）";
+        btnVoice.innerHTML = `<i class="ph-bold ph-waveform"></i> 聆聽中...`;
+        recognition.start();
+    });
+
+    recognition.onresult = (event) => {
+        const transcript = event.results[0][0].transcript;
+        input.value = transcript;
+        btnVoice.innerHTML = `<i class="ph-bold ph-microphone"></i> 語音說需求`;
+        runAiRecommend();  // 辨識完成自動觸發推薦！
+    };
+
+    recognition.onerror = () => {
+        btnVoice.innerHTML = `<i class="ph-bold ph-microphone"></i> 語音說需求`;
+        summaryEl.textContent = "沒有聽到聲音或麥克風未授權，請再試一次或直接打字。";
+    };
+
+    recognition.onend = () => {
+        btnVoice.innerHTML = `<i class="ph-bold ph-microphone"></i> 語音說需求`;
+    };
+})();
