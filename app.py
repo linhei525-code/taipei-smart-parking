@@ -127,9 +127,17 @@ def ai_recommend():
     parking_path = os.path.join("data", "parking.json")
     try:
         with open(parking_path, "r", encoding="utf-8") as f:
-            lots = json.load(f)
+            raw = json.load(f)
+            if isinstance(raw, list):
+                lots = raw
+            elif isinstance(raw, dict):
+                # 自動從外層字典中取出真正的停車場陣列
+                lots = next((v for v in raw.values() if isinstance(v, list)), [])
+            else:
+                lots = []
     except Exception:
         lots = []
+
 
     # 1. 解析語音/文字中的需求條件
     districts = ["中正區", "大同區", "中山區", "松山區", "大安區", "萬華區", "信義區", "士林區", "北投區", "內湖區", "南港區", "文山區"]
