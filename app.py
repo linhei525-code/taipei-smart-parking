@@ -162,7 +162,7 @@ JSON 格式如下：
   "reply": "用一句親切自然的繁體中文回覆使用者，說明你會怎麼幫他找"
 }}"""
             chat = client.chat.completions.create(
-                model="llama-3.1-8b-instant",
+                model="llama-3.3-70b-versatile",
                 messages=[{"role": "user", "content": prompt}],
                 temperature=0.1,
                 response_format={"type": "json_object"}
