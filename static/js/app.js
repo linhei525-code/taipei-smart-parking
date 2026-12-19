@@ -420,7 +420,7 @@ if (reportFormEl) {
         setTimeout(loadRecentReports, 800);
     });
 }
-// ===== 新增功能：瀏覽器免費語音輸入 + AI 智慧推薦 =====
+// ===== 新增功能：瀏覽器免費語音輸入 + AI 智慧推薦（含穩定語音播報）=====
 (function initVoiceAiRecommend() {
     const btnVoice = document.getElementById("btnVoiceAi");
     const btnRecommend = document.getElementById("btnAiRecommend");
@@ -430,6 +430,20 @@ if (reportFormEl) {
 
     if (!btnVoice || !btnRecommend || !input) return;
 
+    // 語音播報函式
+    function speakText(text) {
+        if (!("speechSynthesis" in window) || !text) return;
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = "zh-TW";
+        utterance.rate = 1.05;
+        // 優先挑選繁體中文語音，避免 Mac / Safari 沒自動選到
+        const voices = window.speechSynthesis.getVoices();
+        const zhVoice = voices.find(v => v.lang.includes("zh-TW") || v.lang.includes("zh_TW") || v.name.includes("Meijia") || v.name.includes("Mei-Jia"));
+        if (zhVoice) utterance.voice = zhVoice;
+        window.speechSynthesis.speak(utterance);
+    }
+
     // 執行推薦請求
     async function runAiRecommend() {
         const query = input.value.trim();
@@ -437,6 +451,16 @@ if (reportFormEl) {
             summaryEl.textContent = "請先點「語音說需求」或輸入您的停車條件！";
             return;
         }
+
+        // 關鍵修復：在點擊按鈕的「當下」先觸發一次空語音，幫 Safari / Chrome 解鎖語音權限
+        if ("speechSynthesis" in window) {
+            window.speechSynthesis.cancel();
+            const unlock = new SpeechSynthesisUtterance("正在分析");
+            unlock.lang = "zh-TW";
+            unlock.rate = 1.2;
+            window.speechSynthesis.speak(unlock);
+        }
+
         summaryEl.textContent = "AI 正在為您分析全台北市停車場...";
         resultList.innerHTML = "";
 
@@ -454,18 +478,25 @@ if (reportFormEl) {
             }
 
             summaryEl.textContent = data.summary;
-                        // 讓瀏覽器用語音念出 AI 回覆與第 1 名推薦
-            if ("speechSynthesis" in window) {
-                window.speechSynthesis.cancel();
-                const firstLot = data.recommendations?.[0];
-                const speakText = firstLot
-                    ? `${data.summary} 為您推薦第一名是${firstLot.name}，${firstLot.reason}`
-                    : data.summary;
-                const utterance = new SpeechSynthesisUtterance(speakText);
-                utterance.lang = "zh-TW";
-                utterance.rate = 1.05;
-                window.speechSynthesis.speak(utterance);
-            }
+
+            const firstLot = data.recommendations?.[0];
+            const textToRead = firstLot
+                ? `${data.summary} 為您推薦第一名是${firstLot.name}，${firstLot.reason}`
+                : data.summary;
+
+            // 自動播放 AI 推薦結果
+            speakText(textToRead);
+
+            // 在 summary 旁邊加一顆「🔊 重聽」按鈕（手動點一定會出聲，Demo 超保險）
+            const replayBtn = document.createElement("button");
+            replayBtn.type = "button";
+            replayBtn.className = "btn";
+            replayBtn.style.marginLeft = "10px";
+            replayBtn.style.padding = "4px 10px";
+            replayBtn.style.fontSize = "0.85rem";
+            replayBtn.textContent = "🔊 念出來";
+            replayBtn.addEventListener("click", () => speakText(textToRead));
+            summaryEl.appendChild(replayBtn);
 
             if (!data.recommendations || data.recommendations.length === 0) {
                 resultList.innerHTML = `<p class="status-text">找不到完全符合條件的場站，試著放寬條件看看！</p>`;
@@ -473,8 +504,8 @@ if (reportFormEl) {
             }
 
             resultList.innerHTML = data.recommendations.map((lot, idx) => {
-               const searchText = encodeURIComponent(`台北市${lot.district || ""}${lot.name} ${lot.address || ""}`);
-               const mapUrl = `https://www.google.com/maps/search/?api=1&query=${searchText}`;
+                const searchText = encodeURIComponent(`台北市${lot.district || ""}${lot.name} ${lot.address || ""}`);
+                const mapUrl = `https://www.google.com/maps/search/?api=1&query=${searchText}`;
 
                 return `
                     <article class="parking-card" style="border-top: 5px solid #17317A;">
@@ -530,7 +561,7 @@ if (reportFormEl) {
         const transcript = event.results[0][0].transcript;
         input.value = transcript;
         btnVoice.innerHTML = `<i class="ph-bold ph-microphone"></i> 語音說需求`;
-        runAiRecommend();  // 辨識完成自動觸發推薦！
+        runAiRecommend();
     };
 
     recognition.onerror = () => {
