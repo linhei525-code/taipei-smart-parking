@@ -460,7 +460,9 @@ if (reportFormEl) {
             }
 
             resultList.innerHTML = data.recommendations.map((lot, idx) => {
-                const mapUrl = `https://www.google.com/maps/search/?api=1&query=${lot.lat},${lot.lng}`;
+               const searchText = encodeURIComponent(`台北市${lot.district || ""}${lot.name} ${lot.address || ""}`);
+               const mapUrl = `https://www.google.com/maps/search/?api=1&query=${searchText}`;
+
                 return `
                     <article class="parking-card" style="border-top: 5px solid #17317A;">
                         <div class="card-tags">
