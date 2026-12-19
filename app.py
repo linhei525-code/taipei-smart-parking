@@ -18,17 +18,25 @@ os.makedirs(DATA_DIR, exist_ok=True)
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 
-def load_parking_data():
-    """讀取 parking.json，自動相容 list 與 dict 結構"""
+def load_parking_raw():
+    """讀取 parking.json 原始結構（供 /api/parking 直接回傳）"""
     try:
         with open(PARKING_FILE, "r", encoding="utf-8") as f:
-            raw = json.load(f)
-            if isinstance(raw, list):
-                return raw
-            if isinstance(raw, dict):
-                return next((v for v in raw.values() if isinstance(v, list)), [])
+            return json.load(f)
     except Exception as e:
         print("讀取 parking.json 失敗:", e)
+        return {"updated_at": "無法讀取", "lots": []}
+
+
+def load_parking_list():
+    """取出停車場陣列（供搜尋與 AI 推薦使用）"""
+    raw = load_parking_raw()
+    if isinstance(raw, list):
+        return raw
+    if isinstance(raw, dict):
+        if isinstance(raw.get("lots"), list):
+            return raw["lots"]
+        return next((v for v in raw.values() if isinstance(v, list)), [])
     return []
 
 
@@ -62,26 +70,23 @@ def guide():
     return render_template("guide.html")
 
 
-# ===== 停車場 API =====
+# ===== 停車場 API（原封不動回傳 lots 與 updated_at）=====
 @app.get("/api/parking")
 def get_all_parking():
-    lots = load_parking_data()
-    return jsonify({
-        "count": len(lots),
-        "data": lots
-    }), 200
+    raw = load_parking_raw()
+    return jsonify(raw), 200
 
 
 @app.get("/api/parking/<lot_id>")
 def get_single_parking(lot_id):
-    lots = load_parking_data()
+    lots = load_parking_list()
     for lot in lots:
         if str(lot.get("id")) == str(lot_id):
             return jsonify(lot), 200
     return jsonify({"error": "找不到指定的停車場"}), 404
 
 
-# ===== 異常通報 API =====
+# ===== 異常通報 API（完全對齊 app.js 欄位）=====
 @app.get("/api/reports")
 def get_all_reports():
     reports = load_reports()
@@ -94,40 +99,39 @@ def get_all_reports():
 @app.post("/api/report")
 def create_report():
     try:
-        # 支援 FormData（含照片上傳）或 JSON
         plate = (request.form.get("plate") or "").strip()
         phone = (request.form.get("phone") or "").strip()
-        lot_name = (request.form.get("lotName") or request.form.get("parkingName") or "").strip()
-        issue_type = (request.form.get("issueType") or request.form.get("issue") or "其他異常").strip()
+        lot_name = (request.form.get("lot_name") or request.form.get("lotName") or request.form.get("parkingName") or "").strip()
+        issue = (request.form.get("issue") or request.form.get("issueType") or "現場異常").strip()
         description = (request.form.get("description") or "").strip()
 
-        photo_url = None
+        photo_saved = None
         if "photo" in request.files:
             file = request.files["photo"]
             if file and file.filename:
                 timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
                 safe_name = secure_filename(file.filename)
-                filename = f"{timestamp}_{safe_name}"
-                file.save(os.path.join(UPLOAD_DIR, filename))
-                photo_url = f"/static/uploads/{filename}"
+                photo_saved = f"{timestamp}_{safe_name}"
+                file.save(os.path.join(UPLOAD_DIR, photo_saved))
 
         new_report = {
             "id": int(datetime.now().timestamp() * 1000),
             "plate": plate,
             "phone": phone,
-            "lotName": lot_name,
-            "issueType": issue_type,
+            "lot_name": lot_name,
+            "issue": issue,
             "description": description,
-            "photoUrl": photo_url,
-            "createdAt": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            "photo": photo_saved,
+            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         }
 
         reports = load_reports()
-        reports.insert(0, new_report)
+        reports.append(new_report)
         save_reports(reports)
 
         return jsonify({
             "message": "異常通報已成功送出！",
+            "photo_saved": photo_saved,
             "report": new_report
         }), 201
     except Exception as e:
@@ -143,7 +147,7 @@ def ai_recommend():
     if not query:
         return jsonify({"error": "請輸入或說出您的停車需求"}), 400
 
-    lots = load_parking_data()
+    lots = load_parking_list()
 
     # === 第一關：呼叫 Groq AI 模型解析語意條件 ===
     api_key = os.environ.get("GROQ_API_KEY")
