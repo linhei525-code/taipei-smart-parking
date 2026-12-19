@@ -431,18 +431,28 @@ if (reportFormEl) {
     if (!btnVoice || !btnRecommend || !input) return;
 
     // 語音播報函式
+    // 語音播報函式（優化台灣中文語音與自然度）
     function speakText(text) {
         if (!("speechSynthesis" in window) || !text) return;
         window.speechSynthesis.cancel();
         const utterance = new SpeechSynthesisUtterance(text);
         utterance.lang = "zh-TW";
-        utterance.rate = 1.05;
-        // 優先挑選繁體中文語音，避免 Mac / Safari 沒自動選到
+        utterance.rate = 0.95;  // 稍微放慢，聽起來更清楚自然
+        utterance.pitch = 1.0;
+
         const voices = window.speechSynthesis.getVoices();
-        const zhVoice = voices.find(v => v.lang.includes("zh-TW") || v.lang.includes("zh_TW") || v.name.includes("Meijia") || v.name.includes("Mei-Jia"));
-        if (zhVoice) utterance.voice = zhVoice;
+        // 優先找台灣中文語音（Chrome 的 Google 國語，或 Mac 的美佳 Mei-Jia）
+        const preferredVoice =
+            voices.find(v => v.name.includes("Google 國語")) ||
+            voices.find(v => v.name.includes("Mei-Jia") || v.name.includes("Meijia") || v.name.includes("美佳")) ||
+            voices.find(v => v.lang === "zh-TW" || v.lang === "zh_TW");
+
+        if (preferredVoice) {
+            utterance.voice = preferredVoice;
+        }
         window.speechSynthesis.speak(utterance);
     }
+
 
     // 執行推薦請求
     async function runAiRecommend() {
