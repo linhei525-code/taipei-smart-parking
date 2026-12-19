@@ -476,7 +476,7 @@ if (reportFormEl) {
             window.speechSynthesis.cancel();
             const unlock = new SpeechSynthesisUtterance("正在分析");
             unlock.lang = "zh-TW";
-            unlock.rate = 1.2;
+            unlock.rate = 0;
             window.speechSynthesis.speak(unlock);
         }
 
@@ -508,7 +508,7 @@ if (reportFormEl) {
             // 自動播放 AI 推薦結果
             speakText(textToRead);
 
-            // 在 summary 旁邊加一顆「🔊 重聽」按鈕（手動點一定會出聲，Demo 超保險）
+            // 在 summary 旁邊加一顆「聽」按鈕（手動點一定會出聲，Demo 超保險）
             const replayBtn = document.createElement("button");
             replayBtn.type = "button";
             replayBtn.className = "btn";
