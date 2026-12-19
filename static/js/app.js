@@ -500,8 +500,10 @@ if (reportFormEl) {
 
             const firstLot = data.recommendations?.[0];
             const textToRead = firstLot
-                ? `${data.summary} 為您推薦第一名是${firstLot.name}，${firstLot.reason}`
+                ? `推薦您 ${firstLot.name}。`
                 : data.summary;
+
+
 
             // 自動播放 AI 推薦結果
             speakText(textToRead);
@@ -513,7 +515,7 @@ if (reportFormEl) {
             replayBtn.style.marginLeft = "10px";
             replayBtn.style.padding = "4px 10px";
             replayBtn.style.fontSize = "0.85rem";
-            replayBtn.textContent = "🔊 念出來";
+            replayBtn.innerHTML = `<i class="ph-bold ph-speaker-high"></i> 再說一次`;
             replayBtn.addEventListener("click", () => speakText(textToRead));
             summaryEl.appendChild(replayBtn);
 
